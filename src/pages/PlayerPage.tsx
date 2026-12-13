@@ -28,6 +28,7 @@ type MediaType = 'movie' | 'series'
 // A escolha {audio, server} vale durante a sessão do navegador, como no app.
 const SOURCE_CHOICE_KEY = 'wp:sourceChoice'
 const BAR_VISIBLE_MS = 4000
+const BAR_PROBE_MS = 1000
 const SOURCES_STALE_MS = 10 * 60 * 1000
 
 const primaryButton =
@@ -256,15 +257,23 @@ function PlayerSession({ type, id, episode }: PlayerSessionProps) {
   }, [navigate, detailPath])
 
   const [barVisible, setBarVisible] = useState(true)
+  const [catcherOn, setCatcherOn] = useState(false)
   const hideTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
 
+  // O iframe do player engole o mouse: uma camada por cima pega o 1º movimento e sai da frente.
+  // Ao fim do prazo ela volta por BAR_PROBE_MS; se o mouse ainda mexe, a barra fica, senão some.
+  // Clique sem nenhum movimento com a barra escondida só mostra a barra (não dá para repassar ao player).
   const hideBarLater = useCallback(() => {
     clearTimeout(hideTimerRef.current)
-    hideTimerRef.current = setTimeout(() => setBarVisible(false), BAR_VISIBLE_MS)
+    hideTimerRef.current = setTimeout(() => {
+      setCatcherOn(true)
+      hideTimerRef.current = setTimeout(() => setBarVisible(false), BAR_PROBE_MS)
+    }, BAR_VISIBLE_MS)
   }, [])
 
   const showBar = useCallback(() => {
     setBarVisible(true)
+    setCatcherOn(false)
     hideBarLater()
   }, [hideBarLater])
 
@@ -384,15 +393,25 @@ function PlayerSession({ type, id, episode }: PlayerSessionProps) {
       )
   } else if (source && src) {
     content = (
-      <PlayerFrame
-        key={src}
-        source={source}
-        src={src}
-        onFirstFocus={handleFirstFocus}
-        onVidsrc={handleVidsrc}
-        tmdbId={id}
-        episode={episode}
-      />
+      <>
+        <PlayerFrame
+          key={src}
+          source={source}
+          src={src}
+          onFirstFocus={handleFirstFocus}
+          onVidsrc={handleVidsrc}
+          tmdbId={id}
+          episode={episode}
+        />
+        {catcherOn && (
+          <div
+            className="absolute inset-0 z-10"
+            onPointerMove={showBar}
+            onPointerDown={showBar}
+            data-testid="player-activity-catcher"
+          />
+        )}
+      </>
     )
   } else if (sourcesFetching) {
     content = <Spinner />
