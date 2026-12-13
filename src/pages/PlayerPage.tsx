@@ -152,7 +152,7 @@ function PlayerSession({ type, id, episode }: PlayerSessionProps) {
   })
 
   const {
-    data: sourceList,
+    data: sourcesData,
     isFetching: sourcesFetching,
     refetch: refetchSources,
   } = useQuery({
@@ -161,9 +161,9 @@ function PlayerSession({ type, id, episode }: PlayerSessionProps) {
       const res = episode
         ? await sources.forEpisode(id, episode.season, episode.episode)
         : await sources.forMovie(id)
-      return res.success ? res.data.sources : []
+      return res.success ? res.data : null
     },
-    staleTime: (query) => (query.state.data?.length ? SOURCES_STALE_MS : 0),
+    staleTime: (query) => (query.state.data?.sources.length ? SOURCES_STALE_MS : 0),
   })
 
   const [today] = useState(() => format(new Date(), 'yyyy-MM-dd'))
@@ -187,7 +187,8 @@ function PlayerSession({ type, id, episode }: PlayerSessionProps) {
 
   const [storedChoice] = useState(readSourceChoice)
   const [picked, setPicked] = useState<PlayerSource | null>(null)
-  const list = useMemo(() => sourceList ?? [], [sourceList])
+  const list = useMemo(() => sourcesData?.sources ?? [], [sourcesData])
+  const unavailable = sourcesData?.complete === true && list.length === 0
   const source = useMemo(
     () => picked ?? chooseSource(list, storedChoice),
     [picked, list, storedChoice],
@@ -415,6 +416,20 @@ function PlayerSession({ type, id, episode }: PlayerSessionProps) {
     )
   } else if (sourcesFetching) {
     content = <Spinner />
+  } else if (unavailable) {
+    content = (
+      <Notice
+        message={
+          episode
+            ? 'Este episódio ainda não está disponível'
+            : 'Este filme ainda não está disponível'
+        }
+      >
+        <button type="button" onClick={goBack} className={primaryButton}>
+          Voltar
+        </button>
+      </Notice>
+    )
   } else {
     content = (
       <Notice message="Não foi possível carregar as fontes">
